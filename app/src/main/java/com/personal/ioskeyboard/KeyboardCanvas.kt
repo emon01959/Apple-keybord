@@ -19,7 +19,9 @@ sealed class KeyAction {
     object Space : KeyAction()
     object ToggleLanguage : KeyAction()
     object Emoji : KeyAction()
-    object Voice : KeyAction()\n    object Gif : KeyAction()\n    object Sticker : KeyAction()
+    object Voice : KeyAction()
+    object Gif : KeyAction()
+    object Sticker : KeyAction()
     object Symbols : KeyAction()
 }
 
@@ -154,7 +156,6 @@ class KeyboardCanvas(context: Context, private val dispatch: (KeyAction) -> Unit
             val chars = rows()[row]
             val kw = (width - 24f - gap * (chars.length - 1)) / chars.length
             val centers = chars.indices.map { 12f + it * (kw + gap) + kw / 2f }
-            // Expand each key's touch region; overlaps are resolved by the nearest center.
             val nearest = centers.indices.minByOrNull { abs(x - centers[it]) } ?: 0
             if (abs(x - centers[nearest]) <= kw * .78f) {
                 val left = 12f + nearest * (kw + gap)
