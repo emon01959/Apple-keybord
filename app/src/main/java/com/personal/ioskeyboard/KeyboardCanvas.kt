@@ -19,7 +19,7 @@ sealed class KeyAction {
     object Space : KeyAction()
     object ToggleLanguage : KeyAction()
     object Emoji : KeyAction()
-    object Voice : KeyAction()
+    object Voice : KeyAction()\n    object Gif : KeyAction()\n    object Sticker : KeyAction()
     object Symbols : KeyAction()
 }
 
