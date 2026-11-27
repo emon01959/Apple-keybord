@@ -9,6 +9,7 @@ import android.speech.SpeechRecognizer
 import android.view.View
 import android.widget.Toast
 import java.util.Locale
+import java.net.URLEncoder
 
 class KeyboardService : InputMethodService() {
     private var keyboard: KeyboardCanvas? = null
@@ -48,6 +49,8 @@ class KeyboardService : InputMethodService() {
                 KeyAction.Emoji -> { keyboard?.emojiMode = !(keyboard?.emojiMode ?: false); keyboard?.invalidate() }
                 is KeyAction.EmojiPick -> ic?.commitText(action.value, 1)
                 KeyAction.Voice -> startVoice()
+                KeyAction.Gif -> openMediaSearch(false)
+                KeyAction.Sticker -> openMediaSearch(true)
                 KeyAction.Symbols -> { keyboard?.symbols = !(keyboard?.symbols ?: false); keyboard?.invalidate() }
             }
         }
@@ -60,6 +63,17 @@ class KeyboardService : InputMethodService() {
             currentInputConnection?.commitText(BanglaPhonetic.convert(romanBuffer), 1)
             romanBuffer = ""
             keyboard?.phoneticPreview = ""
+        }
+    }
+
+    private fun openMediaSearch(sticker: Boolean) {
+        val query = if (sticker) "trending" else "trending"
+        val url = "https://giphy.com/${if (sticker) "stickers" else "gifs"}/$query"
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "GIF/Sticker search could not open", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -110,44 +124,100 @@ class KeyboardService : InputMethodService() {
     }
 }
 
+/**
+ * Avro-inspired Bengali phonetic transliterator.
+ * Supports common digraphs, retroflex capitals, conjuncts, vowel matras,
+ * independent vowels, punctuation and a practical high-frequency dictionary.
+ * This is a local rule engine; it is not the full Gboard language model.
+ */
 private object BanglaPhonetic {
-    private val words = mapOf(
-        "ami" to "আমি", "tumi" to "তুমি", "apni" to "আপনি", "amra" to "আমরা",
-        "bangla" to "বাংলা", "bangladesh" to "বাংলাদেশ", "bhalo" to "ভালো", "valo" to "ভালো",
+    private val dictionary = mapOf(
+        "ami" to "আমি", "amra" to "আমরা", "amar" to "আমার", "amake" to "আমাকে",
+        "tumi" to "তুমি", "tomar" to "তোমার", "tomake" to "তোমাকে", "apni" to "আপনি",
+        "apnader" to "আপনাদের", "bangla" to "বাংলা", "banglay" to "বাংলায়",
+        "bangladesh" to "বাংলাদেশ", "bhalo" to "ভালো", "valo" to "ভালো",
         "kemon" to "কেমন", "acho" to "আছো", "achi" to "আছি", "ache" to "আছে",
         "ki" to "কি", "keno" to "কেন", "kothay" to "কোথায়", "ekhane" to "এখানে",
         "dhonnobad" to "ধন্যবাদ", "shundor" to "সুন্দর", "sundor" to "সুন্দর",
-        "onek" to "অনেক", "amar" to "আমার", "tomar" to "তোমার", "naam" to "নাম",
-        "nam" to "নাম", "hobe" to "হবে", "korbo" to "করব", "koro" to "করো",
-        "korte" to "করতে", "chai" to "চাই", "daw" to "দাও", "dao" to "দাও",
-        "theke" to "থেকে", "jodi" to "যদি", "na" to "না", "hya" to "হ্যাঁ",
-        "ha" to "হ্যাঁ", "hoy" to "হয়", "hoye" to "হয়ে", "kaj" to "কাজ",
-        "mobile" to "মোবাইল", "keyboard" to "কিবোর্ড", "shob" to "সব", "sob" to "সব",
-        "ekhon" to "এখন", "pore" to "পরে", "please" to "প্লিজ", "dhaka" to "ঢাকা",
-        "khub" to "খুব", "bujhi" to "বুঝি", "bujhte" to "বুঝতে", "kotha" to "কথা"
+        "onek" to "অনেক", "naam" to "নাম", "nam" to "নাম", "hobe" to "হবে",
+        "korbo" to "করব", "koro" to "করো", "korte" to "করতে", "kore" to "করে",
+        "chai" to "চাই", "daw" to "দাও", "dao" to "দাও", "theke" to "থেকে",
+        "jodi" to "যদি", "na" to "না", "hya" to "হ্যাঁ", "ha" to "হ্যাঁ",
+        "hoy" to "হয়", "hoye" to "হয়ে", "kaj" to "কাজ", "shob" to "সব",
+        "sob" to "সব", "ekhon" to "এখন", "pore" to "পরে", "dhaka" to "ঢাকা",
+        "khub" to "খুব", "bujhi" to "বুঝি", "bujhte" to "বুঝতে", "kotha" to "কথা",
+        "bose" to "বসে", "boshe" to "বসে", "mon" to "মন", "bondhu" to "বন্ধু",
+        "sonar" to "সোনার", "baro" to "বারো", "dekho" to "দেখো", "phone" to "ফোন",
+        "fon" to "ফোন", "boi" to "বই", "pani" to "পানি", "manush" to "মানুষ",
+        "shomoy" to "সময়", "somoy" to "সময়", "prothom" to "প্রথম",
+        "assalamualaikum" to "আসসালামু আলাইকুম", "waalaikum" to "ওয়ালাইকুম"
     )
+
+    private data class Rule(val latin: String, val bangla: String, val independent: String? = null)
     private val rules = listOf(
-        "ksh" to "ক্ষ", "chh" to "ছ", "sh" to "শ", "kh" to "খ", "gh" to "ঘ",
-        "ch" to "চ", "jh" to "ঝ", "th" to "থ", "dh" to "ধ", "ph" to "ফ",
-        "bh" to "ভ", "ny" to "ঞ", "ng" to "ং", "ee" to "ী", "oo" to "ূ",
-        "oi" to "ৈ", "ou" to "ৌ", "a" to "া", "i" to "ি", "u" to "ু",
-        "e" to "ে", "o" to "ো", "k" to "ক", "g" to "গ", "c" to "চ",
-        "j" to "জ", "t" to "ত", "d" to "দ", "n" to "ন", "p" to "প",
-        "f" to "ফ", "b" to "ব", "v" to "ভ", "m" to "ম", "y" to "য়",
-        "r" to "র", "l" to "ল", "s" to "স", "h" to "হ", "w" to "ও",
-        "z" to "য", "q" to "ক", "x" to "ক্স"
-    ).sortedByDescending { it.first.length }
+        Rule("kSh","ক্ষ"), Rule("ksh","ক্ষ"), Rule("kkh","ক্ষ"), Rule("jNG","জ্ঞ"),
+        Rule("GNG","জ্ঞ"), Rule("ng","ং"), Rule("chh","ছ"), Rule("Ch","ছ"),
+        Rule("kh","খ"), Rule("gh","ঘ"), Rule("ch","চ"), Rule("jh","ঝ"),
+        Rule("Th","ঠ"), Rule("th","থ"), Rule("Dh","ঢ"), Rule("dh","ধ"),
+        Rule("ph","ফ"), Rule("bh","ভ"), Rule("sh","শ"), Rule("Sh","ষ"),
+        Rule("Ng","ঙ"), Rule("NG","ঞ"), Rule("rri","ৃ","ঋ"),
+        Rule("aa","া","আ"), Rule("ii","ী","ঈ"), Rule("ee","ী","ঈ"),
+        Rule("uu","ূ","ঊ"), Rule("oo","ূ","ঊ"), Rule("oi","ৈ","ঐ"),
+        Rule("ou","ৌ","ঔ"), Rule("a","া","আ"), Rule("i","ি","ই"),
+        Rule("u","ু","উ"), Rule("e","ে","এ"), Rule("o","ো","ও"),
+        Rule("T","ট"), Rule("D","ড"), Rule("N","ণ"), Rule("R","ড়"),
+        Rule("Rh","ঢ়"), Rule("z","য"), Rule("y","য়"), Rule("S","শ"),
+        Rule("k","ক"), Rule("g","গ"), Rule("c","চ"), Rule("j","জ"),
+        Rule("t","ত"), Rule("d","দ"), Rule("n","ন"), Rule("p","প"),
+        Rule("f","ফ"), Rule("b","ব"), Rule("v","ভ"), Rule("m","ম"),
+        Rule("r","র"), Rule("l","ল"), Rule("s","স"), Rule("h","হ"),
+        Rule("w","ও"), Rule("q","ক"), Rule("x","ক্স")
+    ).sortedByDescending { it.latin.length }
 
     fun convert(input: String): String {
-        words[input.lowercase()]?.let { return it }
+        if (input.isEmpty()) return ""
+        val exact = dictionary[input.lowercase()]
+        if (exact != null) return exact
         val out = StringBuilder()
         var i = 0
+        var previousWasConsonant = false
         while (i < input.length) {
-            val match = rules.firstOrNull { (latin, _) ->
-                i + latin.length <= input.length && input.regionMatches(i, latin, 0, latin.length, true)
+            val ch = input[i]
+            if (!ch.isLetter()) {
+                when (ch) {
+                    '.' -> out.append('।')
+                    '^' -> out.append('ঁ')
+                    ':' -> out.append('ঃ')
+                    else -> out.append(ch)
+                }
+                previousWasConsonant = false
+                i++
+                continue
             }
-            if (match != null) { out.append(match.second); i += match.first.length }
-            else { out.append(input[i]); i++ }
+            val rule = rules.firstOrNull { r ->
+                i + r.latin.length <= input.length &&
+                    input.regionMatches(i, r.latin, 0, r.latin.length, ignoreCase = false)
+            }
+            if (rule == null) {
+                out.append(ch)
+                previousWasConsonant = false
+                i++
+                continue
+            }
+            val isVowel = rule.independent != null
+            if (isVowel) {
+                if (previousWasConsonant) {
+                    // Avro smart-O: inherent অ is silent after a consonant.
+                    if (rule.latin == "o" || rule.latin == "a") {
+                        if (rule.latin == "a") out.append(rule.bangla)
+                    } else out.append(rule.bangla)
+                } else out.append(rule.independent)
+                previousWasConsonant = false
+            } else {
+                out.append(rule.bangla)
+                previousWasConsonant = true
+            }
+            i += rule.latin.length
         }
         return out.toString()
     }
